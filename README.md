@@ -2,6 +2,8 @@
 
 [**Try it in the browser**](https://mingtat.github.io/GANForge/#studio) · [中文实验笔记](EXPERIMENTS.md) · [2023 archive](https://github.com/MingTAT/GANForge/tree/a96ec6d4035120ceda5b14aefca69a9fd317f6ee)
 
+[![Watch a 3 turn into an 8 using the original GAN. Click to try the slider.](assets/ganforge.gif)](https://mingtat.github.io/GANForge/#studio)
+
 What happens halfway between a handwritten 3 and an 8? Move the slider slowly. The two ends are points in a generator’s 100-dimensional input space. The model draws each step in between.
 
 | Experiment | What to try |
