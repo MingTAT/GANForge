@@ -167,10 +167,12 @@ class Diffusion(nn.Module):
         self.opt.step()
         return [loss.detach()]
 
-    def sample(self):
+    def sample(self, frames=None):
         # DDPM ancestral sampling. Reuse the same noise trajectory for every checkpoint.
         seed = rng(1)
         x = torch.randn(PROBES, 1, 28, 28, generator=seed)
+        if frames is not None:
+            frames.append((x + 1) / 2)
         for t in reversed(range(self.steps)):
             a, at = self.alpha[t], self.cum[t]
             prev = self.cum[t - 1] if t > 0 else torch.tensor(1.)
@@ -180,10 +182,12 @@ class Diffusion(nn.Module):
             if t:
                 variance = (1 - a) * (1 - prev) / (1 - at)
                 x += variance.sqrt() * torch.randn(x.shape, generator=seed)
+            if frames is not None:
+                frames.append((x + 1) / 2)
         return (x + 1) / 2
 
 
-def run(name, epochs=EPOCHS):
+def run(name, epochs=EPOCHS, snapshot=None):
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     x, y, _, _ = load()
@@ -197,15 +201,21 @@ def run(name, epochs=EPOCHS):
         model.setup()
     print(name, sum(p.numel() for p in model.parameters()), "parameters", flush=True)
     start = time.perf_counter()
+    wall, cpu = 0., 0.
+    timings = {}
     output = {}
     for epoch in range(max(epochs) + 1):
         losses = []
         if epoch:
             model.train()
+            ws, cs = time.perf_counter(), time.process_time()
             for ix in torch.randperm(len(x), generator=shuffle).split(BATCH):
                 losses.append(torch.stack(model.train_batch(x[ix], y[ix])))
             assert torch.isfinite(torch.stack(losses)).all()
+            wall += time.perf_counter()-ws
+            cpu += time.process_time()-cs
         if epoch in epochs:
+            timings[epoch] = dict(wall=round(wall,4), cpu=round(cpu,4))
             model.eval()
             with torch.no_grad():
                 values = model.sample()
@@ -215,6 +225,8 @@ def run(name, epochs=EPOCHS):
             output[epoch] = b64encode(payload).decode("ascii")
             print(name, epoch, round(time.perf_counter() - start, 2), "seconds",
                   torch.stack(losses).mean(0).tolist() if losses else [], flush=True)
+    if snapshot is not None:
+        torch.save(dict(state=model.state_dict(), timings=timings, samples=output),snapshot)
     return output
 
 
@@ -239,7 +251,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, choices=[1, 2], default=1)
     parser.add_argument("--check", action="store_true", help="Verify existing sample data only")
+    parser.add_argument("--record", choices=NAMES, help="Retrain one model and save a data-only checkpoint")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if args.record:
+        if not args.out or args.out.exists(): parser.error("Specify a new --out file")
+        run(args.record, snapshot=args.out)
+        raise SystemExit(0)
     out = ROOT / "docs" / "comparison.js"
     if args.check:
         verify(out)

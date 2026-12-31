@@ -1,16 +1,22 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#081519"><title>GANForge · 机器的练习簿</title><link rel="stylesheet" href="style.css"></head>
-<body><header><a class="logo" href="#studio"><span>✳</span> GANForge</a><span>机器的练习簿</span><a href="https://github.com/MingTAT/GANForge/tree/a96ec6d4035120ceda5b14aefca69a9fd317f6ee" target="_blank" rel="noopener">2023 原始仓库 ↗</a></header>
-<main>
-<div class="hero"><div><div class="k">JUL 2023 &nbsp; ───── &nbsp; DEC 2026</div>
-<h1>从噪声到一笔一画</h1><p>2023 年，两个神经网络在这里练习写数字。一个学着写，另一个学着分辨真假。三年后，你可以走进它们的练习过程。</p></div>
-<svg viewBox="0 0 416 209" id="orbit" aria-hidden="true"></svg></div>
-<nav aria-label="选择实验"><a href="#studio">01　潜空间</a><a href="#time">02　训练回放</a><a href="#challenge">03　真假挑战</a><a href="#compare">04　五种模型</a></nav>
-<section id="desk"></section>
-<details><summary>实验依据与局限</summary>
-<p>原档案是两个 PyTorch 全连接网络，输入 100 个数，输出 28 × 28 灰度像素。旧 README 中的 DCGAN 和实际代码不一致。2023 年只保存了权重，没有逐轮日志。</p>
-<p>2026 年以 MNIST 训练集前 4,096 张做小规模复现。两条轨迹从完全相同的初始权重出发。旧设置直接输入 0 到 1 的真图，每批 32 张，Adam β₁ 为 0.9。调整组把真图变换到 −1 到 1，与生成器一致，每批 64 张，β₁ 为 0.5。多项设置一同变化，不能把结果归因到单一因素。两个训练过程都跑了 100 轮。</p>
-<p>潜空间的 10 个端点，来自另一个手写识别器在 5,000 次生成中挑选的候选。这些展示样例不代表平均质量。挑战与训练回放没有用它筛选。判别器按训练时的数值范围读取真实样本，合成样本使用生成器的原始输出。所有结果都在本地计算或从预先保存的数值读取，不调用在线模型。</p>
-<p><a href="https://github.com/MingTAT/GANForge/blob/a96ec6d4035120ceda5b14aefca69a9fd317f6ee/gan.py" target="_blank" rel="noopener">原训练程序 ↗</a>　<a href="https://github.com/MingTAT/GANForge/blob/a96ec6d4035120ceda5b14aefca69a9fd317f6ee/gan_model.py" target="_blank" rel="noopener">原推理程序 ↗</a></p></details>
-<footer>GANForge　/　MingTAT　·　MNIST</footer></main>
-<script src="archive.js"></script><script src="new.js"></script><script src="timeline.js"></script><script src="comparison.js"></script><script src="engine.js"></script><script src="app.js"></script>
-</body></html>
+<!doctype html>
+<html lang="zh-Hans">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GANForge — How Machines Learn to Create · 机器习字帖</title>
+<meta name="theme-color" content="#f8f7f2"><meta name="description" content="GANForge — How Machines Learn to Create. 2023 原始生成器、判别器与 2026 同数据集的真实训练轨迹。">
+<link rel="stylesheet" href="style.css?v=20261231-2">
+</head>
+<body>
+<header class="wrap"><a class="brand" href="#studio" aria-label="GANForge 首页"><svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="2" d="M11 3H3v8m18-8h8v8M3 21v8h8m10 0h8v-8"/><path fill="currentColor" d="M10 8h12v5H10zm-3 6h18v5H7zm3 6h12v5H10z"/></svg>GANForge</a>
+<nav aria-label="实验"><a href="#studio">字形</a><a href="#critic">手写</a><a href="#time">回放</a><a href="#challenge">盲测</a><a href="#compare">对照</a></nav>
+<a class="source" href="https://github.com/MingTAT/GANForge" target="_blank" rel="noopener">GitHub <span>↗</span></a></header>
+<main id="app" class="wrap"></main>
+<footer class="wrap"><details><summary>关于这次实验</summary>
+<div class="notes"><div><h3>2023 · 保留下来的两份权重</h3><p>我在 2023 年用全连接 GAN 训练手写数字。生成器把 100 个数变成 28 × 28 像素，判别器给出一张图像来自真图的分数。这里的生成器经过量化，判别器保留原始浮点权重。手写输入只在当前页面计算，关闭页面即清除。</p><a href="https://github.com/MingTAT/GANForge/tree/a96ec6d4035120ceda5b14aefca69a9fd317f6ee" target="_blank" rel="noopener">查看 2023 年的原始文件 ↗</a></div>
+<div><h3>2026 · 重跑一次</h3><p>当年的中间权重没有留下。两条训练轨迹都来自 2026 年的实验，使用 MNIST 训练集前 4,096 张图。固定噪声可以追踪同一个输入，少量样本不能用于模型排名。网页在本地完成推理，训练回放使用已保存的图像。条件 GAN 的指定数字在本机计算，其余四种模型只展示真实的无条件输出。</p><a href="https://github.com/MingTAT/GANForge/blob/main/EXPERIMENTS.md" target="_blank" rel="noopener">读训练记录 ↗</a></div></div>
+</details><div class="row small"><span>MingTAT　/　机器习字帖</span><span class="mono">MNIST　·　2023 — 2026</span></div></footer>
+<script src="archive.js?v=20261231-2"></script>
+<script src="new.js?v=20261231-2"></script>
+<script src="engine.js?v=20261231-2"></script>
+<script src="metrics.js?v=20261231-2"></script>
+<script src="nearest.js?v=20261231-2"></script>
+<script src="app.js?v=20261231-2"></script></body></html>
