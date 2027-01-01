@@ -3,20 +3,22 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GANForge — How Machines Learn to Create · 机器习字帖</title>
 <meta name="theme-color" content="#f8f7f2"><meta name="description" content="GANForge — How Machines Learn to Create. 2023 原始生成器、判别器与 2026 同数据集的真实训练轨迹。">
-<link rel="stylesheet" href="style.css?v=20261231-2">
+<link rel="stylesheet" href="style.css?v=20270101-1">
 </head>
 <body>
 <header class="wrap"><a class="brand" href="#studio" aria-label="GANForge 首页"><svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="2" d="M11 3H3v8m18-8h8v8M3 21v8h8m10 0h8v-8"/><path fill="currentColor" d="M10 8h12v5H10zm-3 6h18v5H7zm3 6h12v5H10z"/></svg>GANForge</a>
-<nav aria-label="实验"><a href="#studio">字形</a><a href="#critic">手写</a><a href="#time">回放</a><a href="#challenge">盲测</a><a href="#compare">对照</a></nav>
+<nav aria-label="实验"><a href="#studio">字形</a><a href="#critic">手写</a><a href="#time">回放</a><a href="#challenge">盲测</a><a href="#compare">对照</a><a href="#controls">变量</a><a href="#train">训练</a><a href="#atlas">漫游</a><a href="#notes">回读</a></nav>
 <a class="source" href="https://github.com/MingTAT/GANForge" target="_blank" rel="noopener">GitHub <span>↗</span></a></header>
 <main id="app" class="wrap"></main>
 <footer class="wrap"><details><summary>关于这次实验</summary>
 <div class="notes"><div><h3>2023 · 保留下来的两份权重</h3><p>我在 2023 年用全连接 GAN 训练手写数字。生成器把 100 个数变成 28 × 28 像素，判别器给出一张图像来自真图的分数。这里的生成器经过量化，判别器保留原始浮点权重。手写输入只在当前页面计算，关闭页面即清除。</p><a href="https://github.com/MingTAT/GANForge/tree/a96ec6d4035120ceda5b14aefca69a9fd317f6ee" target="_blank" rel="noopener">查看 2023 年的原始文件 ↗</a></div>
-<div><h3>2026 · 重跑一次</h3><p>当年的中间权重没有留下。两条训练轨迹都来自 2026 年的实验，使用 MNIST 训练集前 4,096 张图。固定噪声可以追踪同一个输入，少量样本不能用于模型排名。网页在本地完成推理，训练回放使用已保存的图像。条件 GAN 的指定数字在本机计算，其余四种模型只展示真实的无条件输出。</p><a href="https://github.com/MingTAT/GANForge/blob/main/EXPERIMENTS.md" target="_blank" rel="noopener">读训练记录 ↗</a></div></div>
-</details><div class="row small"><span>MingTAT　/　机器习字帖</span><span class="mono">MNIST　·　2023 — 2026</span></div></footer>
-<script src="archive.js?v=20261231-2"></script>
-<script src="new.js?v=20261231-2"></script>
-<script src="engine.js?v=20261231-2"></script>
-<script src="metrics.js?v=20261231-2"></script>
-<script src="nearest.js?v=20261231-2"></script>
-<script src="app.js?v=20261231-2"></script></body></html>
+<div><h3>2026 · 重跑一次</h3><p>当年的中间权重没有留下。两条 2026 年的主轨迹使用 MNIST 前 4,096 张训练图。2027 年用相同设定补齐逐轮记录，并加入单变量对照、在线训练与投影图。固定噪声可以追踪同一个输入，少量样本不能用于模型排名。网页在本地完成推理，训练回放使用已保存的图像。条件 GAN 的指定数字在本机计算，其余四种模型只展示真实的无条件输出。</p><a href="https://github.com/MingTAT/GANForge/blob/main/EXPERIMENTS.md" target="_blank" rel="noopener">读训练记录 ↗</a></div></div>
+</details><div class="row small"><span>MingTAT　/　机器习字帖</span><span class="mono">MNIST　·　2023 — 2027</span></div></footer>
+<script src="archive.js?v=20270101-1"></script>
+<script src="new.js?v=20270101-1"></script>
+<script src="engine.js?v=20270101-1"></script>
+<script src="metrics.js?v=20270101-1"></script>
+<script src="nearest.js?v=20270101-1"></script>
+<script src="study.js?v=20270101-1"></script>
+<script src="chapters.js?v=20270101-1"></script>
+<script src="app.js?v=20270101-1"></script></body></html>

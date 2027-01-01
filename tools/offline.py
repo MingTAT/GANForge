@@ -20,8 +20,17 @@ def build():
                   lambda _: '<style>'+css+'</style>', html)
     scripts = r'<script src="([a-z]+\.js)[^"]*"></script>'
     core = set(re.findall(scripts,html))
-    extra = '\n'.join(inline_script(f.name) for f in sorted(DOCS.glob('*.js'))
-                      if f.name not in core)
+    # Follow the same route manifest as the online app. Fail at build time
+    # if a replay half, training resource or model was left out of the export.
+    app = (DOCS/'app.js').read_text(encoding='utf-8')
+    manifest = re.search(r'const dependencies\s*=\s*\{([^}]*)\}', app)
+    if not manifest:
+        raise ValueError('Missing app.js chapter dependencies')
+    lazy = set(name+'.js' for name in re.findall(r"'([a-z]+)'", manifest[1]))
+    absent = [name for name in sorted(core | lazy) if not (DOCS/name).is_file()]
+    if absent:
+        raise ValueError('Missing studio resources '+', '.join(absent))
+    extra = '\n'.join(inline_script(name) for name in sorted(lazy-core))
     def replace(match):
         name = match[1]
         prefix = extra+'\n' if name=='app.js' else ''

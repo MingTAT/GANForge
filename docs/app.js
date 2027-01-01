@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),root=$('app'),on=(id,f)=>$(id).onclick=f
 const net=[Forge.generator(ORIGINAL),Forge.generator(ALIGNED)]
 const pad=x=>String(x).padStart(2,'0')
 let timer=null,used=false,stage
-let secondary=null
+let secondary=null,cleanup=null
 const end=()=>{clearInterval(timer);timer=null;clearInterval(secondary);secondary=null}
 const btn=(id,t,cl='')=>'<button id="'+id+'" class="'+cl+'">'+t+'</button>'
 const sel=(id,name,items,n=0)=>'<select id="'+id+'" aria-label="'+name+'">'+items.map((a,i)=>'<option value="'+i+'" '+(i===n?'selected':'')+'>'+a+'</option>').join('')+'</select>'
@@ -219,19 +219,34 @@ function spread(el,data,first,active,choose){
  $(el).innerHTML=loop(8,i=>'<button aria-pressed="'+(active===i)+'" aria-label="输入 '+(i+first+1)+'">'+cell(el+i,'固定输入的输出')+pad(i+first+1)+'</button>')
  Array.from($(el).children).forEach((b,i)=>{paint(el+i,data.subarray((first+i)*784,(first+i+1)*784));b.onclick=()=>choose(i)})
 }
+const reel=(mode,t)=>Study.reel(window,mode,t,Forge.decode)
+function fullScrub(draw,extra){
+ let n=0
+ $('scrub').innerHTML='<div class="controls">'+btn('advance','▶ 播放','solid')+'<input type="range" min="0" max="100" value="0" aria-label="训练轮次" id="seek"><strong id="epoch"></strong>'+extra+'</div><div class="tickbar">'+timings.map((t,i)=>btn('jump'+i,t)).join('')+'</div>'
+ function show(nxt=n){
+  n=nxt;$('seek').value=n;slide($('seek'));$('epoch').textContent='第 '+n+' 轮'
+  timings.forEach((_,i)=>$('jump'+i).setAttribute('aria-pressed',timings[i]===n));draw(n)
+ }
+ const pause=()=>{clearInterval(timer);timer=null;$('advance').textContent='▶ 播放'}
+ timings.forEach((t,i)=>on('jump'+i,()=>{pause();show(t)}))
+ $('seek').oninput=e=>{pause();show(+e.target.value)}
+ on('advance',()=>{if(timer)return pause();if(n===100)show(0)
+  $('advance').textContent='Ⅱ 暂停';timer=setInterval(()=>{show(n+1);if(n>=100)pause()},200)})
+ show();return ()=>show()
+}
 function replay(){
  root.innerHTML=title('03　/　TRAINING REPLAY','同一团噪声，后来呢？','两次训练从相同的随机权重出发。选中一列，前后拖动轮次，看同一个输入如何长出不同的笔画。')+
  '<div id="scrub"></div><section class="sheet grow">'+['旧设置 · 2026 复现','调整组 · 2026 重训'].map((v,i)=>'<div class="row"><h3>'+v+'</h3><span class="mono" id="loss'+i+'"></span></div><div class="stack" id="s'+i+'"></div>').join('')+'</section>'+
- '<section class="sheet inlinegrid"><div><h2 id="probe"></h2><p id="diff"></p><p class="small">两组采用不同的真图范围、批量大小和 Adam 参数，无法把差别归因于一个因素。D 和 G 分别表示判别器与生成器的平均损失。</p></div><div id="trip"></div></section><p class="note">2023 年没有保存中间权重。这里的 10 个时间点都是 2026 年实际保存的训练结果，未补帧。旧设置真图取值 0 到 1，批量 32，β₁ 为 0.9。调整组取值 −1 到 1，批量 64，β₁ 为 0.5。</p>'
+ '<section class="sheet inlinegrid"><div><h2 id="probe"></h2><p id="diff"></p><p class="small">两组采用不同的真图范围、批量大小和 Adam 参数，无法把差别归因于一个因素。D 和 G 分别表示判别器与生成器的平均损失。</p><a class="jump" href="#controls">单独调整一个条件 ↗</a></div><div id="trip"></div></section><p class="note">2023 年没有保存中间权重。2027 年沿用 2026 年的设置重训，逐像素核对 640 张历史样图，现可逐轮查看全部 32 列。下方时钟沿用 2026 年的实测用时，画面未经插帧。旧设置真图取值 0 到 1，批量 32，β₁ 为 0.9。调整组取值 −1 到 1，批量 64，β₁ 为 0.5。</p>'
  let pick=2
  root.insertAdjacentHTML('beforeend', timeInspector())
  const sync=frameInspector()
- const show=scrub(timings,0,t=>{
-  sync(t)
+ const show=fullScrub(t=>{
 
   const offset=+$('group').value*8,slot=offset+pick
+  sync(t,slot)
   const rows=['legacy','aligned'].map((k,i)=>{
-   const rec=TRAINING[k][t];const data=Forge.decode(rec.samples)
+   const rec=JOURNEY.stream[k][t];const data=reel(k,t)
    spread('s'+i,data,offset,pick,j=>{pick=j;show()})
    $('loss'+i).textContent=t?'D '+rec.loss[0].toFixed(3)+'　G '+rec.loss[1].toFixed(3)+'　'+JOURNEY.stream[k][t].wall.toFixed(1)+' s':'初始化'
    return data.slice(slot*784,(slot+1)*784)
@@ -306,12 +321,12 @@ function explorer(stop){
 }
 
 function timeInspector(){
- return '<section class="sheet"><div class="eyebrow">03 A　/　ONE SEED · 101 FRAMES</div><h2>每一轮，都留下一张。</h2><p>把输入固定在第 03 列。选择一条训练记录，拖动秒表。画面停在这个时刻已完成的最后一轮，没有合成中间帧。</p>'+
- '<div class="inlinegrid"><div><div class="in focusbar">'+sel('series','选择计时轨迹',['旧设置','调整组'],1)+btn('runSeconds','▶ 逐轮看')+'</div><div class="row"><label for="seconds">实际训练时间</label><span class="mono" id="elapsed"></span></div><input id="seconds" type="range" min="0" max="1" step="0.0001" value="0"><div class="row">'+btn('backTime','上一轮')+btn('forwardTime','下一轮')+'</div><p id="lossReadout"></p><p class="small">每个点是一次训练后的记录。时长只统计训练循环，播放速度已加快。</p></div><div class="samples">'+['初始化','这一轮','最后一轮'].map((s,i)=>'<figure>'+cell('snapshotAt'+i,s)+'<figcaption>'+s+'</figcaption></figure>').join('')+'</div></div>'+
+ return '<section class="sheet"><div class="eyebrow">03 A　/　32 SEEDS · 101 FRAMES</div><h2>每一轮，都留下一张。</h2><p>正在跟踪 <strong id="seedWatch"></strong>。在上方任选一列，秒表跟着切换。选择一条训练记录，拖动秒表。画面停在这个时刻已完成的最后一轮，没有合成中间帧。</p>'+
+ '<div class="inlinegrid"><div><div class="in focusbar">'+sel('series','选择计时轨迹',['旧设置','调整组'],1)+btn('runSeconds','▶ 逐轮看')+'</div><div class="row"><label for="seconds">实际训练时间</label><span class="mono" id="elapsed"></span></div><input id="seconds" type="range" min="0" max="1" step="0.0001" value="0"><div class="row">'+btn('backTime','上一轮')+btn('forwardTime','下一轮')+'</div><p id="lossReadout"></p><p class="small">这里可以单独逐轮查看。使用 2026 年记录的耗时和损失，2027 年复跑补齐所有列，逐轮核对第 03 列与十个检查点。</p></div><div class="samples">'+['初始化','这一轮','最后一轮'].map((s,i)=>'<figure>'+cell('snapshotAt'+i,s)+'<figcaption>'+s+'</figcaption></figure>').join('')+'</div></div>'+
  '<div class="contest"><h3>这一步谁在学？</h3><div id="process"></div><p id="processNote"></p></div></section>'
 }
 function frameInspector(){
- let epoch=0
+ let epoch=0,idx=2
  const data=()=>JOURNEY.stream[+$('series').value?'aligned':'legacy']
  function halt(){clearInterval(secondary);secondary=null;$('runSeconds').textContent='▶ 逐轮看'}
  function seek(t,exact=true){
@@ -323,7 +338,7 @@ function frameInspector(){
   $('elapsed').textContent=Number(el.value).toFixed(1)+' / '+frames[100].wall.toFixed(1)+' s'
   $('backTime').disabled=t===0;$('forwardTime').disabled=t===100
   $('lossReadout').textContent='第 '+t+' 轮　'+(t?'判别器损失 '+frame.loss[0].toFixed(3)+'　生成器损失 '+frame.loss[1].toFixed(3):'还没看过训练样本。')
-  ;[frames[0],frame,frames[100]].forEach((r,i)=>paint('snapshotAt'+i,Forge.decode(r.probe)))
+  ;[frames[0],frame,frames[100]].forEach((r,i)=>paint('snapshotAt'+i,reel(+$('series').value?'aligned':'legacy',[0,t,100][i]).subarray(idx*784,idx*784+784)))
  }
  $('seconds').oninput=e=>{halt();let n=0;while(n<100&&data()[n+1].wall<=+e.target.value+.000001)n++;seek(n,false)}
  $('series').onchange=()=>{halt();seek(epoch)}
@@ -345,7 +360,7 @@ function frameInspector(){
  $('process').innerHTML=steps.map((s,i)=>btn('stepButton'+i,(i+1)+'　'+s)).join('<b>→</b>')
  steps.forEach((_,i)=>on('stepButton'+i,()=>step(i)))
  step(0)
- return t=>{halt();seek(t)}
+ return (t,slot)=>{idx=slot;$('seedWatch').textContent='固定输入 '+pad(slot+1);halt();seek(t)}
 }
 
 const session=new Map()
@@ -358,25 +373,57 @@ function standings(){
  $('clearScores').disabled=!rows.length
  $('rankNote').textContent=stages.length<2?'至少挑战两个重训阶段，才能比较哪一组更容易让你信以为真。':stages.length&&stages[0].accepted===0?'到目前为止，你没有把任何重训的生成图当作真迹。':
    '最容易骗过你的阶段　'+stages.filter(r=>r.accepted*stages[0].rounds===stages[0].accepted*r.rounds).map(r=>r.label).join('、')+'。生成图被你选中的比例为 '+percent(stages[0].accepted,stages[0].rounds*8)+'。'
- $('history').innerHTML=rows.length?'<table><thead><tr><th>记录</th><th>局数</th><th>你答对</th><th>机器答对</th><th>生成图骗过你</th><th>双方被同一生成图骗过</th></tr></thead><tbody>'+
- rows.map(r=>'<tr><th>'+r.label+'</th><td>'+r.rounds+'</td><td>'+percent(r.human,r.rounds*16)+'</td><td>'+percent(r.machine,r.rounds*16)+'</td><td>'+percent(r.accepted,r.rounds*8)+'</td><td>'+r.both+' 张次</td></tr>').join('')+'</tbody></table>':''
+ $('history').innerHTML=rows.length?'<table><thead><tr><th>记录</th><th>局数</th><th>你答对</th><th>机判前八</th><th>机判 0.5</th><th>生成图骗过你</th><th>双方被同一生成图骗过（前八）</th></tr></thead><tbody>'+
+ rows.map(r=>'<tr><th>'+r.label+'</th><td>'+r.rounds+'</td><td>'+percent(r.human,r.rounds*16)+'</td><td>'+percent(r.top,r.rounds*16)+'</td><td>'+percent(r.machine,r.rounds*16)+'</td><td>'+percent(r.accepted,r.rounds*8)+'</td><td>'+r.both+' 张次</td></tr>').join('')+'</tbody></table>':''
 }
 function challenge(){
  root.innerHTML=title('04　/　BLIND TEST','哪八张出自人手？','选出 8 张真实手写样本。先看剪影，再翻开灰度原图。换一个训练阶段，看看你的眼睛和这一轮的判别器会不会一起看走眼。')+
- '<section class="sandbox sheet"><div><div class="in">'+sel('bank','选择题库',phaseNames,2)+sel('checkpoint','选择训练阶段',timings.map(t=>'第 '+t+' 轮'),9)+btn('again','换一组')+'</div><p id="result" aria-live="polite"></p><div class="in">'+btn('grade','提交判断','solid')+btn('rev','查看原图')+'</div><p id="desc"></p><div id="wrong" hidden></div></div><div class="bank" id="bankCards"></div></section>'+
+ '<section class="sandbox sheet"><div><div class="in">'+sel('bank','选择题库',phaseNames,2)+sel('checkpoint','选择训练阶段',Array.from({length:101},(_,t)=>'第 '+t+' 轮'),100)+btn('again','换一组')+'</div><p id="result" aria-live="polite"></p><div class="in">'+btn('grade','提交判断','solid')+btn('rev','查看原图')+'</div><p id="desc"></p><div id="rescore" hidden><div class="in"><button id="rankRule">同样选 8 张</button><button id="fixedRule">固定阈值</button></div><div class="row"><label for="cut" id="cutLabel"></label><button class="linkbtn" id="half">回到 0.5</button></div><input id="cut" type="range" min="0" max="1000" value="500"><div class="scroll" id="resultsTable"></div><p class="small">误判率按 8 张生成图中判真的比例计算，漏判率按 8 张真图中判假的比例计算。切换计分不会重复记局。</p></div><div id="wrong" hidden></div></div><div class="bank" id="bankCards"></div></section>'+
+ '<section class="sheet" hidden id="orderSheet"><h2>分数有顺序，门槛可以移动。</h2><p id="aucNote"></p><p class="small">从高到低排列。上方为卡号，蓝色为机判真。分数只显示三位小数，判断使用原始记录的精度。</p><div id="ruler"></div></section>'+
+ '<section class="sheet"><div class="row"><h2>同一批题，换一种判法。</h2>'+btn('repeat','机器模拟 2,000 局')+'</div><p id="repeatNote">试试 2026 调整组第 1 轮。判断真迹的分数偏高，会不会掩盖机器已经学到的东西？</p></section>'+
  '<section class="sheet"><div class="row"><h2>哪一轮最容易骗过你？</h2>'+btn('clearScores','清空记录')+'</div><p id="rankNote"></p><div class="scroll" id="history"></div><p class="small">只计算你在当前页面的答题，刷新即清空。2023 原权重没有逐轮记录，单列展示。更换阶段时题目也会变化，结果只代表已完成的这些局。</p></section>'+
- '<p class="note">每局从 128 张测试集真迹中抽 8 张。2023 原模型有 128 张生成图，两个重训版本各提供 10 个阶段，每个阶段从 32 个固定输入中抽 8 张。轮次 0 对应随机初始化。答题时先压低旧版生成图的灰底，再把所有图按 128 分成黑白，减少灰底泄题。判别器按各自训练时的数值范围读取原图，以 0.5 为界逐张判断。你知道每局有 8 张真迹，机器没有使用这条信息，双方输入也有差别。</p>'
- let cards,chosen,old,done,raw,phase,t
- const gradedAsReal=c=>c.score>=.5
+ '<p class="note">每局从 128 张测试集真迹中抽 8 张。2023 原模型有 128 张生成图，两个重训版本各提供 101 个阶段，每个阶段从 32 个固定输入中抽 8 张。轮次 0 对应随机初始化。答题时先压低旧版生成图的灰底，再把所有图按 128 分成黑白，减少灰底泄题。判别器按各自训练时的数值范围读取原图，机器可以选分数最高的八张，也可以按门槛独立判断。双方看到的图像处理方式仍有差别。</p>'
+ let cards,chosen,old,done,raw,phase,t,useRank=true
+ function replayRound(){
+  const threshold=+$('cut').value/1000, scores=Study.match(cards,threshold)
+  const own=Study.score(cards,chosen)
+  const active=useRank?scores.ranked:scores.fixed
+  $('fixedRule').setAttribute('aria-pressed',!useRank)
+  $('rankRule').setAttribute('aria-pressed',useRank)
+  $('cutLabel').textContent='分数 ≥ '+threshold.toFixed(3)+' 判真'
+  slide($('cut'))
+  const line=(name,stat,high)=>`<tr class="${high?'activeRule':''}"><th>${name}</th><td>${stat.picks.size} 张</td><td>${percent(stat.hits,16)}</td><td>${percent(stat.fp,8)}</td><td>${percent(stat.fn,8)}</td></tr>`
+  $('resultsTable').innerHTML='<table><thead><tr><th>规则</th><th>判真</th><th>正确率</th><th>误判率</th><th>漏判率</th></tr></thead><tbody>'+line('你',own,false)+line('判别器 · 门槛',scores.fixed,!useRank)+line('判别器 · 前八',scores.ranked,useRank)+'</tbody></table>'
+  $('result').textContent='你 '+own.hits+'/16（'+percent(own.hits,16)+'）　机器 '+active.hits+'/16（'+percent(active.hits,16)+'）'
+  $('desc').textContent=useRank?'两边都选 8 张，机器按分数由高到低挑选。同分时依照洗牌后的卡号。':'机器按门槛独立判断，认出了 '+active.picks.size+' 张真迹候选。你需要选满 8 张。'
+  $('aucNote').textContent=`这局的排序能力 AUC 为 ${scores.auc.toFixed(3)}。把 8 张真图和 8 张生成图两两配对，64 对中有 ${scores.better} 对真图分数更高，${scores.equal} 对同分。同分按半次计算。拖动门槛只改变判断，排序保持不变。`
+  $('ruler').innerHTML=scores.order.map(i=>`<div class="${active.picks.has(i)?'hit':''}"><b>${pad(i+1)}</b><span>${cards[i].real?'真':'假'}</span>${cards[i].score.toFixed(3)}</div>`).join('')
+  const shared=[],missed=[]
+  Array.from($('bankCards').children).forEach((b,i)=>{
+    const d=cards[i],tag=b.querySelector('span'),seen=active.picks.has(i)
+    if(!d.real&&seen&&chosen.has(i))shared.push(i)
+    if(d.real&&!seen&&!chosen.has(i))missed.push(i)
+    tag.textContent=(d.real?'真':'假')+' · 机判'+(seen?'真':'假')
+    tag.className=d.real===chosen.has(i)?'good':'bad'
+    b.disabled=true;b.setAttribute('aria-label','第 '+(i+1)+' 张，'+tag.textContent+'，机器评分 '+d.score.toFixed(5));b.title=d.score.toFixed(5)
+  })
+  const list=shared.concat(missed)
+  $('wrong').hidden=false
+  $('wrong').innerHTML=`<h3>一起看错了哪几张？</h3><p class="small">你们同时把 ${shared.length} 张生成图当成了真迹，同时把 ${missed.length} 张真迹判成了生成图。卡片上的勾是你的选择，红字表示你看错了。</p><div class="in">${list.map(i=>'<figure>'+cell('wrong'+i,'共同误判 '+(i+1))+'<figcaption>#'+(i+1)+' '+(cards[i].real?'真图':'生成图')+' · '+cards[i].score.toFixed(4)+'</figcaption></figure>').join('')}</div>`
+  list.forEach(i=>paint('wrong'+i,cards[i].data,[],true))
+}
+
  function face(){
   cards.forEach((c,i)=>{const ink=Metrics.ink(c.data,old&&!c.real);paint('q'+i,raw?c.data:Metrics.mask(ink),[],raw)})
   $('rev').textContent=raw?'看剪影':'查看原图'
  }
  function score(){$('result').textContent='已选 '+chosen.size+' / 8';$('grade').disabled=chosen.size!==8}
  function deal(){
-  phase=+$('bank').value;t=phase?timings[+$('checkpoint').value]:null
+  phase=+$('bank').value;t=phase?+$('checkpoint').value:null
   $('checkpoint').hidden=!phase
-  old=phase!==2;chosen=new Set();done=raw=false;cards=Forge.round(Forge.checkpoint(window,phases[phase],t))
+  $('rescore').hidden=$('orderSheet').hidden=true
+  $('repeatNote').textContent='用当前阶段的判别器在相同题库重复抽题，比较 0.5 阈值与选前八张。试试调整组第 1 轮。'
+  old=phase!==2;chosen=new Set();done=raw=false;cards=Forge.round(Study.bank(window,phases[phase],t,Forge.decode))
   $('bankCards').innerHTML=loop(16,i=>'<button aria-label="第 '+(i+1)+' 张" aria-pressed="false">'+cell('q'+i,'样本 '+(i+1))+'<span></span></button>')
   $('wrong').hidden=$('rev').hidden=true;$('grade').hidden=false;$('desc').textContent='选中你认为是真迹的数字，再点一次可以取消选择。'+(!phase?'原权重只保留最终状态。':t===0?'网络还没见过训练图，有些剪影近乎空白。':'')
   Array.from($('bankCards').children).forEach((b,i)=>b.onclick=()=>{
@@ -392,21 +439,22 @@ function challenge(){
   if(done||chosen.size!==8)return
   const marks=Forge.breakdown(cards,chosen);done=true
   $('grade').hidden=true;$('rev').hidden=false
-  $('result').textContent='你 '+marks.human+'/16（'+percent(marks.human,16)+'）　模型 '+marks.machine+'/16（'+percent(marks.machine,16)+'）'
-  $('desc').textContent='✓ 是你选的真迹。下方的「真 / 假」表示真实来源，后面是机器判断。红字标出你看错的样本。'
-  Array.from($('bankCards').children).forEach((b,i)=>{
-   const d=cards[i],tag=b.querySelector('span')
-   tag.textContent=(d.real?'真':'假')+' · 机判'+(gradedAsReal(d)?'真':'假');tag.className=d.real===chosen.has(i)?'good':'bad'
-   b.disabled=true;b.setAttribute('aria-label','第 '+(i+1)+' 张，'+tag.textContent+'，机器评分 '+d.score.toFixed(5));b.title=d.score.toFixed(5)
-  })
-  $('wrong').hidden=false
-  const list=marks.shared.concat(marks.sharedReal)
-  $('wrong').innerHTML='<h3>一起看错了哪几张？</h3><p class="small">你们同时把 '+marks.shared.length+' 张生成图当成了真迹，同时把 '+marks.sharedReal.length+' 张真迹判成了生成图。'+(list.length?'下方是原图、来源和判别器给出的真图评分。':'')+'</p><div class="in">'+list.map(i=>'<figure>'+cell('wrong'+i,'共同误判 '+(i+1))+'<figcaption>#'+(i+1)+' '+(cards[i].real?'真图':'生成图')+' · '+cards[i].score.toFixed(4)+'</figcaption></figure>').join('')+'</div>'
-  list.forEach(i=>paint('wrong'+i,cards[i].data,[],true))
+  $('rescore').hidden=$('orderSheet').hidden=false
+  useRank=true;$('cut').value=500
+  replayRound()
+  const top=Study.match(cards).ranked
   const key=phase+'-'+t
-  const sums=session.get(key)||{label:phaseNames[phase]+(phase?' 第 '+t+' 轮':''),rounds:0,human:0,machine:0,both:0,accepted:0,t}
-  sums.rounds++;sums.human+=marks.human;sums.machine+=marks.machine;sums.both+=marks.shared.length;sums.accepted+=marks.acceptedFake
+  const sums=session.get(key)||{label:phaseNames[phase]+(phase?' 第 '+t+' 轮':''),rounds:0,human:0,top:0,machine:0,both:0,accepted:0,t}
+  sums.rounds++;sums.human+=marks.human;sums.machine+=marks.machine;sums.top+=top.hits;sums.both+=cards.filter((c,i)=>!c.real&&chosen.has(i)&&top.picks.has(i)).length;sums.accepted+=marks.acceptedFake
   session.set(key,sums);standings()
+ })
+ on('rankRule',()=>{useRank=true;replayRound()})
+ on('fixedRule',()=>{useRank=false;replayRound()})
+ $('cut').oninput=()=>{useRank=false;replayRound()}
+ on('half',()=>{$('cut').value=500;$('cut').oninput()})
+ on('repeat',()=>{
+   const {n,fixed,ranked,auc}=Study.replicate(Study.bank(window,phases[phase],t,Forge.decode))
+   $('repeatNote').textContent=phaseNames[phase]+(phase?' · 第 '+t+' 轮':'')+'　｜　同一批 2,000 局，固定 0.5 答对 '+percent(fixed,n*16)+'（'+fixed+' / 32,000），取前八答对 '+percent(ranked,n*16)+'（'+ranked+' / 32,000）。平均 AUC '+auc.toFixed(3)+'。只模拟机器，种子 2023，可重复抽到同一图。'
  })
  on('rev',()=>{raw=!raw;face()})
  on('clearScores',()=>{session.clear();standings();deal()})
@@ -499,14 +547,14 @@ function compare(){
 }
 
 // Keep the original studio URL usable. Load the larger research assets only on demand.
-const dependencies={studio:[], critic:['critic'], time:['timeline','journey'], challenge:['timeline','journey'], compare:['timeline','comparison','conditional','evidence']}
+const dependencies={studio:[], atlas:['cloud'], notes:['source','critic'], train:['practice','minigan'], controls:['runs'], critic:['critic'], time:['journey','legacya','legacyb','aligneda','alignedb'], challenge:['verdicts','legacya','legacyb','aligneda','alignedb'], compare:['timeline','comparison','conditional','evidence']}
 const assets=new Map()
 function loadAsset(name){
  if(document.getElementById("bundled-"+name))return Promise.resolve()
  if(assets.has(name))return assets.get(name)
  const action=new Promise((resolve,reject)=>{
   const el=document.createElement('script')
-  el.src=name+'.js?v=20261231-2'
+  el.src=name+'.js?v=20270101-1'
   el.onload=resolve
   el.onerror=()=>{assets.delete(name);reject(new Error('Could not load '+name))}
   document.head.append(el)
@@ -517,9 +565,11 @@ function loadAsset(name){
 let pageId=0
 async function route(){
  end()
+ if(cleanup){cleanup();cleanup=null}
  const current=++pageId
  const link=location.hash.slice(1)
- const menu={studio,critic,time:replay,challenge,compare}
+ const chapter=()=>{cleanup=Chapters(stage,{root,$,btn,on,sel,pad,loop,paint,net,title,cell,slide,percent})}
+ const menu={studio,critic,time:replay,challenge,compare,atlas:chapter,notes:chapter,train:chapter,controls:chapter}
  stage=Object.hasOwn(menu,link)?link:(link==='replay'?'time':'studio')
  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+stage)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})
  if(used)window.scrollTo(0,0)
